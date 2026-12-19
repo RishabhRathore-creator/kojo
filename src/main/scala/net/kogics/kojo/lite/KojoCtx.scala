@@ -342,7 +342,16 @@ class KojoCtx(val subKojo: Boolean) extends core.KojoCtx {
   def userLanguage: String = _userLanguage
   def userLanguage_=(lang: String): Unit = {
     _userLanguage = lang
-    prefs.put("user.language", _userLanguage)
+    Utils.updateAppProperties(Map("user.language" -> _userLanguage))
+  }
+
+  override def restartSupported: Boolean =
+    AppRestart.isSupported(subKojo)
+
+  override def restartApp(): Unit = {
+    if (restartSupported) {
+      Main.appRestart()
+    }
   }
 
   def knownColors = staging.KColor.knownColors

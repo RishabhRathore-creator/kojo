@@ -58,9 +58,12 @@ class LanguageInitializationTest extends FunSuite with Matchers {
           val cls = loader.loadClass(name + "$")
           (cls, cls.getField("MODULE$").get(null))
         }
+        val optionClass = loader.loadClass("scala.Option")
+        val (_, optionModule) = module("scala.Option")
+        val appLang = optionModule.getClass.getMethod("apply", classOf[Object]).invoke(optionModule, code)
         val (initClass, init) = module("net.kogics.kojo.lite.i18n.LangInit")
-        val prefs = preferences(code)
-        initClass.getMethod("init", classOf[Preferences]).invoke(init, prefs) should be(code)
+        val prefs = preferences("en")
+        initClass.getMethod("init", optionClass, classOf[Preferences]).invoke(init, appLang, prefs) should be(code)
         val (registryClass, registry) = module("net.kogics.kojo.lite.i18n.LanguageEditorDataRegistry")
         def isKeyword = {
           val data = registryClass.getMethod("current").invoke(registry)
@@ -111,5 +114,59 @@ class LanguageInitializationTest extends FunSuite with Matchers {
         loader.close()
       }
     }
+  }
+
+  test("LangInit falls back to legacy preferences when kojo.properties has no user.language") {
+    val urls = System.getProperty("java.class.path").split(File.pathSeparator).map(p => new File(p).toURI.toURL)
+    val loader = new URLClassLoader(urls, null)
+    val oldLocale = Locale.getDefault
+    try withProperty("user.language", "en") {
+      val optionClass = loader.loadClass("scala.Option")
+      val none = loader.loadClass("scala.None$").getField("MODULE$").get(null)
+      val initClass = loader.loadClass("net.kogics.kojo.lite.i18n.LangInit$")
+      val init = initClass.getField("MODULE$").get(null)
+      val prefs = preferences("hi")
+      initClass.getMethod("init", optionClass, classOf[Preferences]).invoke(init, none, prefs) should be("hi")
+      initClass.getMethod("language").invoke(init) should be("hi")
+    }
+    finally {
+      Locale.setDefault(oldLocale)
+      loader.close()
+    }
+  }
+
+  test("Hindi fallback font before look-and-feel setup does not freeze the UI font size") {
+    val urls = System.getProperty("java.class.path").split(File.pathSeparator).map(p => new File(p).toURI.toURL)
+    val loader = new URLClassLoader(urls, null)
+    try {
+      SwingUtilities.invokeAndWait(new Runnable {
+        def run(): Unit = {
+          val defaults = UIManager.getLookAndFeelDefaults
+          val original = defaults.get("defaultFont")
+          try {
+            defaults.put("defaultFont", new FontUIResource(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 10))
+            val hiClass = loader.loadClass("net.kogics.kojo.lite.i18n.hi.HindiLanguageBehavior$")
+            val hi = hiClass.getField("MODULE$").get(null)
+            val incomplete = new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.BOLD | java.awt.Font.ITALIC, 17) {
+              override def canDisplayUpTo(text: String): Int = 0
+            }
+            val fallback = hiClass.getMethod("fontWithFallback", classOf[java.awt.Font])
+              .invoke(hi, incomplete).asInstanceOf[java.awt.Font]
+            fallback.getFamily should be("Noto Sans Devanagari UI")
+            fallback.getSize should be(17)
+            // Simulate look-and-feel setup installing a different defaultFont size afterwards.
+            defaults.put("defaultFont", new FontUIResource(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 18))
+            val uiFont = hiClass.getMethod("font").invoke(hi).asInstanceOf[java.awt.Font]
+            uiFont.getFamily should be("Noto Sans Devanagari UI")
+            uiFont.getSize should be(20)
+          }
+          finally {
+            if (original == null) defaults.remove("defaultFont")
+            else defaults.put("defaultFont", original)
+          }
+        }
+      })
+    }
+    finally loader.close()
   }
 }

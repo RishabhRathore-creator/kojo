@@ -26,6 +26,7 @@ import javax.swing.JMenu
 import javax.swing.JOptionPane
 
 import net.kogics.kojo.core
+import net.kogics.kojo.lite.i18n.LangInit
 import net.kogics.kojo.lite.i18n.LanguageBehavior
 import net.kogics.kojo.util.Utils
 
@@ -40,25 +41,49 @@ object LangMenuFactory {
 
   val supportedLanguages = List("en", "sv", "fr", "pl", "nl", "eo", "hi", "de", "ru", "it", "hr", "tr", "es")
 
-  def createLangMenu()(implicit kojoCtx: core.KojoCtx) = {
+  def createLangMenu()(implicit kojoCtx: core.KojoCtx): JMenu =
+    createLangMenu(
+      runningLanguage = () => LangInit.language,
+      showDialog = (pane, title) => AppRestart.showDialog(kojoCtx.frame, pane, title)
+    )
+
+  private[lite] def createLangMenu(
+      runningLanguage: () => String,
+      showDialog: (JOptionPane, String) => AnyRef
+  )(implicit kojoCtx: core.KojoCtx): JMenu = {
     var langMenus: Seq[JCheckBoxMenuItem] = Vector()
     val langHandler = new ActionListener {
       override def actionPerformed(e: ActionEvent): Unit = {
+        val item = e.getSource.asInstanceOf[JCheckBoxMenuItem]
         val lang = e.getActionCommand
+        if (lang == kojoCtx.userLanguage) {
+          item.setSelected(true)
+          return
+        }
         kojoCtx.userLanguage = lang
         langMenus.foreach { mi =>
-          if (mi.getActionCommand != lang) {
-            mi.setSelected(false)
-          }
+          mi.setSelected(mi.getActionCommand == lang)
         }
-        val pane = languageChangePane(
-          Utils.loadString("S_LangChanged").format(e.getSource.asInstanceOf[JCheckBoxMenuItem].getText),
-          lang
-        )
-        val dialog = pane.createDialog(kojoCtx.frame, Utils.loadString("S_LangChange"))
-        pane.selectInitialValue()
-        try dialog.setVisible(true)
-        finally dialog.dispose()
+        if (lang == runningLanguage()) {
+          return
+        }
+        val title = Utils.loadString("S_LangChange")
+        if (kojoCtx.restartSupported) {
+          val pane = languageChangePane(
+            Utils.loadString("S_LangChangedRestart").format(item.getText),
+            lang,
+            JOptionPane.QUESTION_MESSAGE,
+            JOptionPane.YES_NO_OPTION
+          )
+          AppRestart.promptRestart(pane, title, showDialog)
+        }
+        else {
+          val pane = languageChangePane(
+            Utils.loadString("S_LangChanged").format(item.getText),
+            lang
+          )
+          showDialog(pane, title)
+        }
       }
     }
 
@@ -86,8 +111,13 @@ object LangMenuFactory {
     langMenu
   }
 
-  private[lite] def languageChangePane(message: String, lang: String): JOptionPane = {
-    val pane = new JOptionPane(message, JOptionPane.INFORMATION_MESSAGE, JOptionPane.DEFAULT_OPTION)
+  private[lite] def languageChangePane(
+      message: String,
+      lang: String,
+      messageType: Int = JOptionPane.INFORMATION_MESSAGE,
+      optionType: Int = JOptionPane.DEFAULT_OPTION
+  ): JOptionPane = {
+    val pane = new JOptionPane(message, messageType, optionType)
     LanguageBehavior.forLanguage(lang).customUiFont.foreach { font =>
       // The current UI may use another language. Update each wrapped message label.
       def setMessageFont(component: Component): Unit = component match {

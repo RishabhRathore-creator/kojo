@@ -235,11 +235,18 @@ changing the process's language selection. Translation algorithms and public
 language APIs remain in language-specific code.
 
 Font presentation also belongs to `LanguageBehavior`: `customUiFont` optionally
-overrides UI/menu fonts, `editorFont(baseFont, baseSize)` selects the editor font,
-and `editorLinePadding` supplies extra pixels for line layout and repainting.
-The defaults leave UI fonts untouched, derive the editor's existing font at the
-requested size, and add no padding. Hindi supplies the bundled Noto font with
-the UI size increase, editor size factor, and one-pixel lower-matra margin.
-Font loading and UI-default lookup stay lazy because behavior selection precedes
-look-and-feel setup. Language-menu entries and language-change messages use the
-target language's behavior, so Hindi labels render in an English UI as well.
+overrides UI/menu fonts, `fontWithFallback(font)` substitutes a language font
+when a logical font lacks glyph coverage, `editorFont(baseFont, baseSize)`
+selects the editor font, and `editorTopPadding` and `editorBottomPadding`
+supply extra pixels for line layout and repainting. The defaults leave UI fonts
+and logical fonts untouched, prefer Consolas when available, and add no padding.
+Hindi uses the bundled Noto Sans Devanagari UI font for the interface. The
+editor, output pane, error pane, story teller, status bar, and splash screen
+keep Java's logical fonts when they can display a sample of Hindi letters and
+vowel marks. Otherwise they use the same bundled font with Swing's Latin fallback for mixed
+Hindi and Scala text. Both editor fonts use a 1.1 size factor and extra space
+above and below for matras. Font registration stays separate from look-and-feel
+default lookup so pre-LAF components like the splash screen do not freeze the
+wrong UI font size, and both stay lazy during startup. Language-menu entries
+and language-change messages use the target language's behavior, so Hindi
+labels render in an English UI as well.

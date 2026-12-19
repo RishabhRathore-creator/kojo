@@ -1043,16 +1043,7 @@ object Utils {
 
   val propsFile = new File(Utils.userDir + File.separatorChar + ".kojo/lite/kojo.properties")
   if (propsFile.exists()) {
-    val is = new FileInputStream(propsFile)
-    try {
-      kojoProps.load(is)
-    }
-    catch {
-      case t: Throwable =>
-    }
-    finally {
-      is.close()
-    }
+    reloadAppProperties()
   }
   else {
     locateLogDir()
@@ -1061,12 +1052,31 @@ object Utils {
     propsFile.write(defProps)
   }
 
-  def appProperty(key: String) = {
+  def reloadAppProperties(): Unit = kojoProps.synchronized {
+    if (propsFile.exists()) {
+      val fresh = new Properties
+      val is = new FileInputStream(propsFile)
+      try {
+        fresh.load(is)
+        kojoProps.clear()
+        kojoProps.putAll(fresh)
+      }
+      catch {
+        case t: Throwable =>
+      }
+      finally {
+        is.close()
+      }
+    }
+  }
+
+  def appProperty(key: String) = kojoProps.synchronized {
     val ret = kojoProps.getProperty(key)
     if (ret != null && ret.length > 0) Some(ret) else None
   }
 
-  def updateAppProperties(props: Map[String, String]): Unit = {
+  def updateAppProperties(props: Map[String, String]): Unit = kojoProps.synchronized {
+    reloadAppProperties()
     props.foreach {
       case (key, value) =>
         kojoProps.put(key, value)
